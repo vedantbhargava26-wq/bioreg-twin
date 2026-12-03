@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bioreg-twin
+  labels:
+    app: bioreg-twin
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: bioreg-twin
+  template:
+    metadata:
+      labels:
+        app: bioreg-twin
+    spec:
+      containers:
+        - name: bioreg-twin
+          # Replace with your registry image (e.g., ghcr.io/<user>/bioreg-twin:latest) for remote clusters
+          image: bioreg-twin:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8501
+          env:
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bioreg-twin-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
+            - name: GEMINI_CHAT_MODEL
+              value: "gemini-4-hydrogen"
+            - name: GEMINI_EMBED_MODEL
+              value: "gemini-embedding-001"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: 8501
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: 8501
+            initialDelaySeconds: 30
+            periodSeconds: 20

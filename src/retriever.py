@@ -1,9 +1,11 @@
 """
 Stage 3B: Hybrid Regulatory Retriever (BM25 + Gemini Dense Cosine + RRF) & EFSA QPS Lookup.
+Includes a strict 5-second non-blocking timeout so API spikes never freeze the UI.
 Test from project root: python -m src.retriever
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import re
 from typing import Any
 
@@ -63,11 +65,12 @@ class RegulatoryRetriever:
         self.client = genai.Client(api_key=api_key) if api_key else None
         self.embed_model = get_embed_model()
 
-    def _embed_query(self, query: str) -> np.ndarray | None:
+    def _embed_query(self, query: str, timeout_sec: float = 5.0) -> np.ndarray | None:
         if not self.client:
             return None
-        try:
-            resp = self.client.models.embed_content(
+
+        def _call() -> np.ndarray:
+            resp = self.client.models.embed_content(  # type: ignore[union-attr]
                 model=self.embed_model,
                 contents=[query],
                 config=types.EmbedContentConfig(
@@ -77,8 +80,14 @@ class RegulatoryRetriever:
             )
             vec = np.array(resp.embeddings[0].values, dtype=np.float32)
             return vec / max(float(np.linalg.norm(vec)), 1e-12)
+
+        ex = ThreadPoolExecutor(max_workers=1)
+        try:
+            return ex.submit(_call).result(timeout=timeout_sec)
         except Exception:
             return None
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
 
     def _rank_indices(
         self, query: str, candidate_idx: list[int], q_vec: np.ndarray | None
@@ -142,7 +151,6 @@ class RegulatoryRetriever:
                     if item[0] not in seen:
                         seen.add(item[0])
                         picked.append((*item, mode))
-            # Fill any remaining slots from the combined pool
             if len(picked) < top_k:
                 all_idxs = [i for i, c in enumerate(self.clauses) if matches(c) and i not in seen]
                 ranked, mode = self._rank_indices(query, all_idxs, q_vec)
@@ -233,24 +241,3 @@ class RegulatoryRetriever:
             "by_jurisdiction": by_jur,
             "by_domain": by_dom,
         }
-
-
-if __name__ == "__main__":
-    r = RegulatoryRetriever()
-    print("=== Corpus Stats ===")
-    print(r.get_corpus_stats())
-
-    print("\n=== EFSA QPS 2026 Lookups ===")
-    for org in ["Bacillus amyloliquefaciens", "Trichoderma afroharzianum T-22"]:
-        res = r.lookup_qps(org)
-        print(f"- {org}: found={res['found']} ({res['match_level']})\n  {res['summary']}")
-
-    print("\n=== Balanced Cross-Border Search (EU + UK + US) ===")
-    hits = r.search(
-        "microorganism environmental fate soil persistence background level waiver",
-        top_k=6,
-        jurisdictions=["EU", "UK", "US"],
-        balanced_by_jurisdiction=True,
-    )
-    for h in hits:
-        print(f"  [{h['jurisdiction']}] {h['clause_id']} | {h['section_ref'][:55]} | mode={h['search_mode']} cos={h['cosine_score']}")

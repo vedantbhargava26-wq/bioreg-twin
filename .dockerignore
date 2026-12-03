@@ -1,0 +1,8 @@
+.venv/
+.git/
+.env
+__pycache__/
+*.pyc
+data/raw/
+scripts/
+_agent_snap.json

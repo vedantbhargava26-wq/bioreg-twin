@@ -16,22 +16,25 @@ from src.retriever import RegulatoryRetriever
 
 PRESET_ORGANISMS: dict[str, dict[str, Any]] = {
     "Trichoderma afroharzianum strain T-22 (e.g., Koppert Trianum-P)": {
+        "display_md": "*Trichoderma afroharzianum* strain T-22 (Koppert Trianum-P)",
         "organism_name": "Trichoderma afroharzianum T-22",
         "micro_group": "Fungus (Filamentous)",
         "use_pattern": "Greenhouse / Protected Crop",
         "crop_use": "Food / Feed Crop (Edible)",
         "produces_metabolites_of_concern": False,
-        "notes": "Root-colonising biofungicide; non-QPS filamentous fungus (strain-level metabolite/pathogenicity dossier required).",
+        "notes": "Root-colonising biofungicide; non-QPS filamentous fungus (strain-level metabolite & pathogenicity dossier required).",
     },
     "Beauveria bassiana (Entomopathogenic Bioinsecticide)": {
+        "display_md": "*Beauveria bassiana* (Entomopathogenic Bioinsecticide)",
         "organism_name": "Beauveria bassiana",
         "micro_group": "Fungus (Filamentous)",
         "use_pattern": "Open Field — Foliar Spray",
         "crop_use": "Food / Feed Crop (Edible)",
         "produces_metabolites_of_concern": True,
-        "notes": "Insect-pathogenic fungus; secondary metabolites (e.g., beauvericin) require targeted EU Part B Sec 2.8/5.2 assessment.",
+        "notes": "Insect-pathogenic fungus; secondary metabolites (e.g., beauvericin) trigger EU Part B Sec 2.8/5.2 assessment.",
     },
     "Bacillus amyloliquefaciens (QPS Biofungicide)": {
+        "display_md": "*Bacillus amyloliquefaciens* (QPS Biofungicide)",
         "organism_name": "Bacillus amyloliquefaciens",
         "micro_group": "Bacterium",
         "use_pattern": "Open Field — Foliar Spray",
@@ -40,14 +43,16 @@ PRESET_ORGANISMS: dict[str, dict[str, Any]] = {
         "notes": "EFSA QPS-recommended bacterium (subject to absence of acquired AMR genes and toxigenic activity).",
     },
     "Bacillus thuringiensis subsp. kurstaki (Bioinsecticide)": {
+        "display_md": "*Bacillus thuringiensis* subsp. *kurstaki* (Bioinsecticide)",
         "organism_name": "Bacillus thuringiensis",
         "micro_group": "Bacterium",
         "use_pattern": "Open Field — Foliar Spray",
         "crop_use": "Food / Feed Crop (Edible)",
         "produces_metabolites_of_concern": False,
-        "notes": "Excluded from QPS due to B. cereus group proximity; requires enterotoxin/AMR screening under EU 2022/1439.",
+        "notes": "Excluded from QPS due to *Bacillus cereus* group proximity; requires enterotoxin/AMR screening under EU 2022/1439.",
     },
     "Saccharomyces cerevisiae (QPS Yeast Elicitor/Biofungicide)": {
+        "display_md": "*Saccharomyces cerevisiae* (QPS Yeast Elicitor)",
         "organism_name": "Saccharomyces cerevisiae",
         "micro_group": "Yeast",
         "use_pattern": "Greenhouse / Protected Crop",
@@ -100,14 +105,17 @@ def build_cross_border_matrix(
     })
 
     # 3. Secondary Metabolites & Toxins
-    if is_qps and not produces_metabolites_of_concern:
+    if produces_metabolites_of_concern:
+        met_status = "High-Risk Trigger"
+        met_strat = (
+            "BOTTLENECK TRIGGERED (EU 2022/1439 Sec 2.8 & 5.2): Quantify metabolite levels in technical product & spray mix early; "
+            "confirmed hazard can trigger Part A chemical-style toxicity & residue studies in EU."
+        )
+        met_lev = "Very Low — quantitative metabolite exposure & toxicity data mandatory in EU; blocks Low-Risk Art. 22 fast-track."
+    elif is_qps:
         met_status = "Waiver Candidate"
         met_strat = "Leverage EFSA QPS 2026 status + WGS absence of toxin clusters to submit a reasoned waiver for standalone metabolite tox studies."
         met_lev = "High — QPS + genome screening supports waiving animal metabolite testing."
-    elif produces_metabolites_of_concern:
-        met_status = "Divergent Requirement"
-        met_strat = "Critical bottleneck: quantify metabolite levels in formulation/spray mix early to avoid EU Part A chemical-style toxicity triggers."
-        met_lev = "Low — quantitative exposure & toxicity data required in EU; tiered in US."
     else:
         met_status = "Divergent Requirement"
         met_strat = "Run EU-grade genome mining + literature review for metabolites of concern; reuse as supporting evidence for UK HSE & US Tier I."
@@ -125,7 +133,14 @@ def build_cross_border_matrix(
     })
 
     # 4. Human Health, Pathogenicity & AMR
-    if (is_qps and not produces_metabolites_of_concern) or is_virus:
+    if produces_metabolites_of_concern:
+        hh_status = "High-Risk Trigger"
+        hh_strat = (
+            "Metabolite-of-concern flag blocks QPS/non-animal human health shortcuts in EU/UK; "
+            "requires targeted metabolite toxicology alongside US EPA 40 CFR § 158.2140 Tier I acute battery."
+        )
+        hh_lev = "Low — chemical-style metabolite hazard evaluation triggered under EU 2022/1439 Sec 5.2."
+    elif is_qps or is_virus:
         hh_status = "Waiver Candidate"
         hh_strat = (
             "In EU/UK, draft a QPS/non-vertebrate-infectivity reasoned case (plus AMR genome check for bacteria) to waive mammalian tests; "
@@ -152,7 +167,18 @@ def build_cross_border_matrix(
     })
 
     # 5. Residues & Dietary Exposure
-    if is_non_food or ((is_qps or is_soil or is_virus) and not produces_metabolites_of_concern):
+    if is_non_food:
+        res_status = "Waiver Candidate"
+        res_strat = "Non-food / ornamental crop use eliminates consumer dietary exposure — strong residue waiver across EU, UK, and US."
+        res_lev = "High — non-food exemption pathway across all three jurisdictions."
+    elif produces_metabolites_of_concern:
+        res_status = "High-Risk Trigger"
+        res_strat = (
+            "Metabolites of concern on edible crops BLOCK automatic EU/UK Annex IV MRL exemption; "
+            "quantify non-viable metabolite residues at harvest (EU 2022/1439 Sec 6) and check US tolerance triggers."
+        )
+        res_lev = "Very Low — quantitative metabolite residue data required for edible food/feed uses."
+    elif is_qps or is_soil or is_virus:
         res_status = "Waiver Candidate"
         res_strat = (
             "Pursue EU/UK Annex IV MRL exemption (no consumer hazard/exposure) and US EPA tolerance exemption; "
@@ -179,13 +205,20 @@ def build_cross_border_matrix(
     })
 
     # 6. Environmental Fate & Behaviour
-    if is_greenhouse:
+    if is_greenhouse and not produces_metabolites_of_concern:
         fate_status = "Waiver Candidate"
         fate_strat = (
             "Protected greenhouse containment minimizes soil, surface-water, and air dispersion. "
             "Submit a single exposure-based fate waiver tailored to EU 2022/1439 Sec 7 and UK HSE Microbial Fate Handbook."
         )
         fate_lev = "High — permanent greenhouse containment is a textbook fate waiver."
+    elif is_greenhouse and produces_metabolites_of_concern:
+        fate_status = "Divergent Requirement"
+        fate_strat = (
+            "Even inside greenhouses, EU 2022/1439 Sec 7.2 requires fate/degradation assessment for metabolites of concern "
+            "(e.g., drainage water / spent substrate disposal); viable organism air fate remains waivable."
+        )
+        fate_lev = "Medium — organism fate waivable, but metabolite fate still triggers EU Sec 7.2 data."
     else:
         fate_status = "Divergent Requirement"
         fate_strat = (
@@ -206,7 +239,7 @@ def build_cross_border_matrix(
     })
 
     # 7. Ecotoxicology & Non-Target Organisms
-    if is_greenhouse:
+    if is_greenhouse and not produces_metabolites_of_concern:
         eco_status = "Waiver Candidate"
         eco_strat = (
             "Waive outdoor birds, fish, and wild mammal studies via greenhouse containment; retain only managed pollinator "
@@ -217,7 +250,7 @@ def build_cross_border_matrix(
         eco_status = "Harmonised (Study Once)"
         eco_strat = (
             "Design Tier I GLP studies (birds, freshwater fish/Daphnia, honeybees, non-target arthropods) to dual OECD/OCSPP 885 "
-            "protocols so one study package covers EU, UK, and US."
+            "protocols so one study package covers EU, UK, and US (include metabolite-sensitive endpoints if flagged)."
         )
         eco_lev = "Medium — host-specificity & non-exposure waivers apply for narrow-spectrum strains."
 
@@ -248,6 +281,7 @@ def build_cross_border_matrix(
     harm_n = int((df["Status"] == "Harmonised (Study Once)").sum())
     waiv_n = int((df["Status"] == "Waiver Candidate").sum())
     div_n = int((df["Status"] == "Divergent Requirement").sum())
+    hr_n = int((df["Status"] == "High-Risk Trigger").sum())
     reuse_pct = round(((harm_n + waiv_n) / len(df)) * 100)
 
     metrics = {
@@ -261,6 +295,7 @@ def build_cross_border_matrix(
         "harmonised_count": harm_n,
         "waiver_candidate_count": waiv_n,
         "divergent_count": div_n,
+        "high_risk_count": hr_n,
         "study_leverage_pct": reuse_pct,
     }
     return df, metrics
@@ -270,7 +305,6 @@ def export_matrix_to_excel(df: pd.DataFrame, metrics: dict[str, Any]) -> bytes:
     """Export the cross-border matrix and profile summary to a styled .xlsx workbook."""
     wb = Workbook()
 
-    # Sheet 1: Executive Summary
     ws_sum = wb.active
     ws_sum.title = "Executive Summary"
     title_font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
@@ -287,11 +321,12 @@ def export_matrix_to_excel(df: pd.DataFrame, metrics: dict[str, Any]) -> bytes:
         ("Microbial Group", metrics["micro_group"]),
         ("Application / Exposure", metrics["use_pattern"]),
         ("Crop Use Category", metrics["crop_use"]),
-        ("Metabolites of Concern Flag", "Yes" if metrics["produces_metabolites_of_concern"] else "No"),
+        ("Metabolites of Concern Flag", "Yes (EU 2022/1439 Sec 2.8 Trigger)" if metrics["produces_metabolites_of_concern"] else "No"),
         ("EFSA QPS 2026 Status", metrics["qps_summary"]),
         ("Harmonised Domains (Study Once)", metrics["harmonised_count"]),
         ("Waiver Candidate Domains", metrics["waiver_candidate_count"]),
         ("Divergent Domains", metrics["divergent_count"]),
+        ("High-Risk Trigger Domains", metrics.get("high_risk_count", 0)),
         ("Harmonisation & Waiver Leverage (%)", f"{metrics['study_leverage_pct']}%"),
         ("Regulatory Disclaimer", "Decision-support prototype based on public EU/UK/US guidance. Verify with qualified regulatory scientists."),
     ]
@@ -305,7 +340,6 @@ def export_matrix_to_excel(df: pd.DataFrame, metrics: dict[str, Any]) -> bytes:
     ws_sum.column_dimensions["A"].width = 36
     ws_sum.column_dimensions["B"].width = 85
 
-    # Sheet 2: Cross-Border Study Matrix
     ws_mat = wb.create_sheet("Cross-Border Matrix")
     headers = list(df.columns)
     for c_idx, h in enumerate(headers, start=1):
@@ -318,6 +352,7 @@ def export_matrix_to_excel(df: pd.DataFrame, metrics: dict[str, Any]) -> bytes:
         "Harmonised (Study Once)": PatternFill("solid", fgColor="D4EDDA"),
         "Waiver Candidate": PatternFill("solid", fgColor="D1ECF1"),
         "Divergent Requirement": PatternFill("solid", fgColor="FFF3CD"),
+        "High-Risk Trigger": PatternFill("solid", fgColor="F8D7DA"),
     }
 
     for r_idx, row in enumerate(df.itertuples(index=False), start=2):
@@ -341,9 +376,10 @@ def export_matrix_to_excel(df: pd.DataFrame, metrics: dict[str, Any]) -> bytes:
 
 if __name__ == "__main__":
     retriever = RegulatoryRetriever()
-    print("=== Stage 4A: Cross-Border Matrix Verification ===\n")
+    print("=== Stage 4A: Matrix & Metabolite-Trigger Verification ===\n")
     for label in [
         "Trichoderma afroharzianum strain T-22 (e.g., Koppert Trianum-P)",
+        "Beauveria bassiana (Entomopathogenic Bioinsecticide)",
         "Bacillus amyloliquefaciens (QPS Biofungicide)",
     ]:
         p = PRESET_ORGANISMS[label]
@@ -352,9 +388,4 @@ if __name__ == "__main__":
             p["organism_name"], p["micro_group"], p["use_pattern"],
             p["crop_use"], p["produces_metabolites_of_concern"], qps
         )
-        xlsx_bytes = export_matrix_to_excel(df, m)
-        print(f"Organism : {m['organism_name']} (QPS={m['qps_found']})")
-        print(f"Summary  : Harmonised={m['harmonised_count']} | Waivers={m['waiver_candidate_count']} | Divergent={m['divergent_count']} | Leverage={m['study_leverage_pct']}%")
-        print(f"Excel    : {len(xlsx_bytes):,} bytes generated cleanly\n")
-        print(df[["Domain", "Status"]].to_string(index=False))
-        print("\n" + "-" * 65 + "\n")
+        print(f"{m['organism_name']} | Harm={m['harmonised_count']} Waiv={m['waiver_candidate_count']} Div={m['divergent_count']} HighRisk={m['high_risk_count']} Lev={m['study_leverage_pct']}%")
